@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yt8492.asmrplayer.R
 import com.yt8492.asmrplayer.ui.common.SingleLineMarqueeText
+import com.yt8492.asmrplayer.ui.common.playerTrackTitle
 import com.yt8492.asmrplayer.ui.common.formatDuration
 import com.yt8492.asmrplayer.ui.common.moveDraggedItem
 
@@ -208,7 +209,7 @@ internal fun PlaybackQueueListItem(
         },
         headlineContent = {
             SingleLineMarqueeText(
-                text = track.title,
+                text = playerTrackTitle(track.title),
             )
         },
         supportingContent = {

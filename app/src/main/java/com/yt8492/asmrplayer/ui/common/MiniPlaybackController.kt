@@ -47,7 +47,8 @@ fun MiniPlaybackController(
     val controller = connection.controller ?: return
     val item = connection.mediaItem ?: return
     val request = item.toPlaybackRequest(connection.index) ?: return
-    val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: return
+    val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() }
+        ?.let(::playerTrackTitle) ?: return
     val artwork = LocalContext.current.appContainer().artwork
     val artworkFlow = remember(artwork, request.queue, request.trackId, item.mediaMetadata.artworkUri) {
         artwork.observeResolvedArtwork(request.trackId, request.queue.artworkTarget(), item.mediaMetadata.artworkUri)

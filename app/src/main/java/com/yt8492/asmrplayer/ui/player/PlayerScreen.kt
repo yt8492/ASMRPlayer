@@ -62,6 +62,7 @@ import com.yt8492.asmrplayer.R
 import com.yt8492.asmrplayer.playback.loop.ABLoopButtonState
 import com.yt8492.asmrplayer.playback.loop.TrackLoopRangeFactory
 import com.yt8492.asmrplayer.ui.common.SingleLineMarqueeText
+import com.yt8492.asmrplayer.ui.common.playerTrackTitle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -362,7 +363,7 @@ fun PlayerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     SingleLineMarqueeText(
-                        text = currentTrack?.title ?: stringResource(id = R.string.player_no_track),
+                        text = currentTrack?.title?.let(::playerTrackTitle) ?: stringResource(id = R.string.player_no_track),
                         modifier = Modifier.fillMaxWidth(),
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground,
