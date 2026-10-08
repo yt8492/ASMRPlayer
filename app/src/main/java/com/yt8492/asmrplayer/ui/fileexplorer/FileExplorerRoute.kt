@@ -4,6 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -28,13 +31,18 @@ fun FileExplorerRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val rootTitle = stringResource(id = R.string.file_explorer_title)
+    // 戻る操作で画面が再生成されても、処理済みのタブ再選択要求を繰り返さない。
+    var handledResetRequestKey by rememberSaveable { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
         viewModel.loadContent()
         onPauseOrDispose { }
     }
     LaunchedEffect(resetRequestKey) {
-        if (resetRequestKey > 0) {
-            viewModel.resetToInitialState()
+        if (resetRequestKey != handledResetRequestKey) {
+            handledResetRequestKey = resetRequestKey
+            if (resetRequestKey > 0) {
+                viewModel.resetToInitialState()
+            }
         }
     }
 
