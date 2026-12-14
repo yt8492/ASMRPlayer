@@ -4,7 +4,9 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
+import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import androidx.room.Room
@@ -12,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.yt8492.asmrplayer.data.datasource.document.FolderDocument
 import com.yt8492.asmrplayer.data.datasource.document.FolderDocumentSource
+import com.yt8492.asmrplayer.data.datasource.document.readFolderDocuments
 import com.yt8492.asmrplayer.data.library.DOCUMENT_TRACK_ID_BASE
 import com.yt8492.asmrplayer.data.library.DocumentPath
 import com.yt8492.asmrplayer.data.library.toEntity
@@ -116,6 +119,32 @@ class LibraryFolderRepositoryTest {
         repository.reloadFolder(tree.toString())
         assertTrue(repository.getTracks(listOf(old.id)).isEmpty())
         assertEquals("new.wav", repository.getContent(rootPath.encode()).tracks.single().title)
+    }
+
+    @Test
+    fun 空または一部の行と一緒にエラーが返っても既存の曲を消さない() = runBlocking {
+        repository.addFolder(tree)
+        val original = repository.getContent(rootPath.encode())
+        for (partial in listOf(false, true)) {
+            val cursor = MatrixCursor(arrayOf("id", "name", "mime", "size", "modified")).apply {
+                if (partial) addRow(arrayOf<Any>("new", "new.wav", "audio/wav", 10L, 100L))
+                extras = Bundle().apply { putString(DocumentsContract.EXTRA_ERROR, "接続エラー") }
+            }
+            val failingSource = object : FolderDocumentSource by source {
+                override suspend fun queryDocuments(uri: Uri, treeUri: String, parentId: String?): List<FolderDocument> =
+                    if (parentId == "root") cursor.readFolderDocuments(treeUri, parentId)
+                    else source.queryDocuments(uri, treeUri, parentId)
+            }
+            val folders = LibraryFolderRepositoryImpl(database.libraryFolderDao(), failingSource)
+            assertTrue(runCatching { folders.reloadFolder(tree.toString()) }.exceptionOrNull() is IOException)
+            assertTrue(cursor.isClosed)
+            assertEquals(original, folders.getContent(rootPath.encode()))
+            assertEquals(2, folders.getFolders().single().audioCount)
+            assertNotNull(folders.getFolders().single().error)
+        }
+        repository.reloadFolder(tree.toString())
+        assertNull(repository.getFolders().single().error)
+        assertEquals(original, repository.getContent(rootPath.encode()))
     }
 
     @Test

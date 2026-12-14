@@ -1,7 +1,7 @@
 package com.yt8492.asmrplayer.ui.player
 
 import android.net.Uri
-import com.yt8492.asmrplayer.data.model.Track
+import androidx.media3.common.MediaItem
 import com.yt8492.asmrplayer.data.model.TrackLoop
 
 data class PlayerUiState(
@@ -16,5 +16,5 @@ data class PlayerUiState(
 
 data class PlayerQueueItem(
     val queueItemId: Long,
-    val track: Track,
+    val mediaItem: MediaItem,
 )

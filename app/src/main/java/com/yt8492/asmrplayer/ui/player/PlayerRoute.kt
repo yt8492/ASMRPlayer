@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -20,6 +21,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yt8492.asmrplayer.R
 import com.yt8492.asmrplayer.di.appContainer
 import com.yt8492.asmrplayer.di.playerFactory
+import com.yt8492.asmrplayer.playback.currentPlaybackQueue
 import com.yt8492.asmrplayer.playback.loop.setABLoop
 import com.yt8492.asmrplayer.playback.model.PlaybackQueue
 import com.yt8492.asmrplayer.playback.model.title
@@ -30,24 +32,38 @@ import com.yt8492.asmrplayer.ui.common.rememberPlaybackConnectionState
 fun PlayerRoute(
     queue: PlaybackQueue,
     startTrackId: Long,
-    startPlaylistTrackId: Long? = null,
-    startIndexHint: Int? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: PlayerViewModel = viewModel(
-        factory = LocalContext.current.appContainer().playerFactory(
-            queue = queue,
-            startTrackId = startTrackId,
-            startPlaylistTrackId = startPlaylistTrackId,
-            startIndexHint = startIndexHint,
-        ),
-    ),
+    startPlaylistTrackId: Long? = null,
+    startIndexHint: Int? = null,
+    openCurrent: Boolean = false,
 ) {
     val context = LocalContext.current
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val connection by rememberPlaybackConnectionState()
     val controller = connection.controller
-    val controllerError = connection.connectionFailed
+    if (controller == null) {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (connection.connectionFailed) {
+                Text(text = stringResource(id = R.string.player_connection_error))
+            } else {
+                CircularProgressIndicator()
+            }
+        }
+        return
+    }
+
+    // 接続を待ってから、通知・ミニプレイヤー経由の場合だけ現在のキューを採用する。
+    // サービスが終了していた場合は、通知に含めた再生要求から復元する。
+    val current = remember(controller, openCurrent) {
+        if (openCurrent) controller.currentPlaybackQueue() else null
+    }
+    val source = current?.queue ?: queue
+    val viewModel: PlayerViewModel = viewModel(
+        factory = context.appContainer().playerFactory(
+            source, startTrackId, startPlaylistTrackId, startIndexHint, current?.items,
+        ),
+    )
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var isInitialQueuePrepared by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(uiState.errorMessage) {
@@ -58,47 +74,29 @@ fun PlayerRoute(
         }
     }
 
-    LaunchedEffect(controller, uiState.queueItems, uiState.startIndex, isInitialQueuePrepared) {
-        val ctl = controller ?: return@LaunchedEffect
-        if (uiState.queueItems.isEmpty()) return@LaunchedEffect
-        val shouldPrepareInitialQueue = !isInitialQueuePrepared || ctl.mediaItemCount == 0
-        if (!shouldPrepareInitialQueue) return@LaunchedEffect
-        ctl.preparePlaybackQueue(queue, uiState.queueItems.map { it.track }, startTrackId, uiState.startIndex)
+    LaunchedEffect(controller, uiState.queueItems, uiState.startIndex) {
+        if (current != null || uiState.queueItems.isEmpty()) return@LaunchedEffect
+        if (isInitialQueuePrepared && controller.mediaItemCount > 0) return@LaunchedEffect
+        controller.preparePlaybackQueue(source, uiState.queueItems.map { it.mediaItem }, uiState.startIndex)
         isInitialQueuePrepared = true
     }
 
-    if (controllerError) {
-        Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(text = stringResource(id = R.string.player_connection_error))
-        }
-    } else if (controller == null) {
-        Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            CircularProgressIndicator()
-        }
-    } else {
-        PlayerScreen(
-            player = controller,
-            activeLoop = connection.activeLoop,
-            onSetLoop = { trackId, range -> controller.setABLoop(trackId, range) },
-            uiState = uiState,
-            queueTitle = queue.title,
-            queueArtworkLabel = queue.artworkLabel(),
-            onBack = onBack,
-            onCurrentTrackChanged = viewModel::onCurrentTrackChanged,
-            onSaveTrackLoop = viewModel::saveTrackLoop,
-            onDeleteTrackLoop = viewModel::deleteTrackLoop,
-            onSaveTrackArtwork = viewModel::saveTrackArtwork,
-            onDeleteTrackArtwork = viewModel::deleteTrackArtwork,
-            onSaveQueueArtwork = viewModel::saveQueueArtwork,
-            onDeleteQueueArtwork = viewModel::deleteQueueArtwork,
-            onMoveQueueItem = viewModel::moveQueueItem,
-            modifier = modifier,
-        )
-    }
+    PlayerScreen(
+        player = controller,
+        activeLoop = connection.activeLoop,
+        onSetLoop = { trackId, range -> controller.setABLoop(trackId, range) },
+        uiState = uiState,
+        queueTitle = source.title,
+        queueArtworkLabel = source.artworkLabel(),
+        onBack = onBack,
+        onCurrentTrackChanged = viewModel::onCurrentTrackChanged,
+        onSaveTrackLoop = viewModel::saveTrackLoop,
+        onDeleteTrackLoop = viewModel::deleteTrackLoop,
+        onSaveTrackArtwork = viewModel::saveTrackArtwork,
+        onDeleteTrackArtwork = viewModel::deleteTrackArtwork,
+        onSaveQueueArtwork = viewModel::saveQueueArtwork,
+        onDeleteQueueArtwork = viewModel::deleteQueueArtwork,
+        onMoveQueueItem = viewModel::moveQueueItem,
+        modifier = modifier,
+    )
 }

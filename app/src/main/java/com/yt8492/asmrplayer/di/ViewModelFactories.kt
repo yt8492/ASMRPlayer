@@ -2,6 +2,7 @@ package com.yt8492.asmrplayer.di
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.media3.common.MediaItem
 import com.yt8492.asmrplayer.playback.model.PlaybackQueue
 import com.yt8492.asmrplayer.ui.fileexplorer.FileExplorerViewModel
 import com.yt8492.asmrplayer.ui.player.PlayerViewModel
@@ -22,6 +23,7 @@ fun AppContainer.playlistDetailFactory(playlistId: Long): ViewModelProvider.Fact
 fun AppContainer.settingsFactory(): ViewModelProvider.Factory = factory { SettingsViewModel(libraryFolders) }
 fun AppContainer.playerFactory(
     queue: PlaybackQueue, startTrackId: Long, startPlaylistTrackId: Long?, startIndexHint: Int?,
+    currentQueue: List<MediaItem>? = null,
 ): ViewModelProvider.Factory = factory {
-    PlayerViewModel(queue, startTrackId, startPlaylistTrackId, startIndexHint, tracks, playlistTracks, playlists, trackLoops, artwork)
+    PlayerViewModel(queue, startTrackId, startPlaylistTrackId, startIndexHint, tracks, playlistTracks, playlists, trackLoops, artwork, currentQueue)
 }

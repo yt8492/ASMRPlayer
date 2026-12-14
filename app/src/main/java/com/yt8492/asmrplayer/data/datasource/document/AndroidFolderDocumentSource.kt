@@ -2,6 +2,7 @@ package com.yt8492.asmrplayer.data.datasource.document
 
 import android.content.Context
 import android.content.Intent
+import android.database.Cursor
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -34,27 +35,7 @@ internal class AndroidFolderDocumentSource(private val context: Context) : Folde
         val projection = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
             Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
         val cursor = resolver.query(uri, projection, null, null, null) ?: throw IOException("フォルダを読み取れません")
-        return cursor.use {
-            if (it.extras.getBoolean(DocumentsContract.EXTRA_LOADING, false)) {
-                throw IOException("保存先がファイル一覧を準備しています")
-            }
-            buildList {
-                while (it.moveToNext()) {
-                    currentCoroutineContext().ensureActive()
-                    val name = it.getString(1).orEmpty()
-                    val mime = it.getString(2).orEmpty().let { type ->
-                        if (type.isEmpty() || type == "application/octet-stream") {
-                            MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: type
-                        } else type
-                    }
-                    add(FolderDocument(
-                        treeUri = treeUri, documentId = it.getString(0), parentId = parentId,
-                        name = name, mimeType = mime, size = if (it.isNull(3)) null else it.getLong(3),
-                        modifiedAt = if (it.isNull(4)) 0 else it.getLong(4),
-                    ))
-                }
-            }
-        }
+        return cursor.readFolderDocuments(treeUri, parentId)
     }
 
     override fun readAudioMetadata(item: FolderDocument): FolderDocument {
@@ -78,3 +59,31 @@ internal class AndroidFolderDocumentSource(private val context: Context) : Folde
 
 internal fun FolderDocument.documentUri(): Uri =
     DocumentsContract.buildDocumentUriUsingTree(Uri.parse(treeUri), documentId)
+
+internal suspend fun Cursor.readFolderDocuments(treeUri: String, parentId: String?): List<FolderDocument> =
+    use {
+        val extras = it.extras
+        // エラーとともに空または一部の行しか返さないプロバイダーがある。
+        if (extras.getString(DocumentsContract.EXTRA_ERROR) != null) {
+            throw IOException("保存先からファイル一覧を取得できません")
+        }
+        if (extras.getBoolean(DocumentsContract.EXTRA_LOADING, false)) {
+            throw IOException("保存先がファイル一覧を準備しています")
+        }
+        buildList {
+            while (it.moveToNext()) {
+                currentCoroutineContext().ensureActive()
+                val name = it.getString(1).orEmpty()
+                val mime = it.getString(2).orEmpty().let { type ->
+                    if (type.isEmpty() || type == "application/octet-stream") {
+                        MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: type
+                    } else type
+                }
+                add(FolderDocument(
+                    treeUri = treeUri, documentId = it.getString(0), parentId = parentId,
+                    name = name, mimeType = mime, size = if (it.isNull(3)) null else it.getLong(3),
+                    modifiedAt = if (it.isNull(4)) 0 else it.getLong(4),
+                ))
+            }
+        }
+    }

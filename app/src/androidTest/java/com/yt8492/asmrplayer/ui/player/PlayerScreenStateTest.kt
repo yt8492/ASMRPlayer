@@ -1,7 +1,10 @@
 package com.yt8492.asmrplayer.ui.player
 
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,12 +19,15 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.yt8492.asmrplayer.data.model.Track
 import com.yt8492.asmrplayer.data.model.TrackLoop
 import com.yt8492.asmrplayer.playback.Media3PlaybackConnection
+import com.yt8492.asmrplayer.playback.currentPlaybackQueue
 import com.yt8492.asmrplayer.playback.loop.TrackLoopRange
 import com.yt8492.asmrplayer.playback.loop.setABLoop
 import com.yt8492.asmrplayer.playback.model.PlaybackQueue
 import com.yt8492.asmrplayer.playback.preparePlaybackQueue
+import com.yt8492.asmrplayer.playback.queueItemId
 import com.yt8492.asmrplayer.playback.toMediaItem
 import com.yt8492.asmrplayer.service.PlaybackService
+import com.yt8492.asmrplayer.ui.common.LocalPlaybackConnection
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -40,6 +46,7 @@ import org.junit.runner.RunWith
 class PlayerScreenStateTest {
     @get:Rule val compose = createComposeRule()
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val notifications = context.getSystemService(NotificationManager::class.java)
     private val wav = File.createTempFile("ab-loop", ".wav", context.cacheDir)
     private val track = Track(
         id = 10,
@@ -51,6 +58,7 @@ class PlayerScreenStateTest {
         uri = Uri.fromFile(wav),
     )
     private val queue = PlaybackQueue.Playlist(5, "テスト")
+    private val items = listOf(track.toMediaItem(queue, 1), track.toMediaItem(queue, 2))
     private val range = TrackLoopRange(100, 800)
     private val expected = TrackLoop(track.id, range.startMs, range.endMs)
     private lateinit var connection: Media3PlaybackConnection
@@ -66,9 +74,8 @@ class PlayerScreenStateTest {
         }.array())
         connection = connect()
         compose.runOnUiThread {
-            val item = track.toMediaItem(queue)
             controller.pause()
-            controller.setMediaItems(listOf(item, item), 0, range.startMs)
+            controller.setMediaItems(items, 0, range.startMs)
             controller.prepare()
         }
         compose.waitUntil(10_000) { compose.runOnUiThread { controller.playbackState == Player.STATE_READY } }
@@ -82,14 +89,23 @@ class PlayerScreenStateTest {
 
     @After
     fun release() {
-        compose.runOnUiThread {
-            if (::connection.isInitialized) {
-                connection.state.value.controller?.stop()
-                connection.close()
+        try {
+            if (!::connection.isInitialized) return
+            val player = connection.state.value.controller ?: return
+            compose.runOnUiThread {
+                player.stop()
+                player.clearMediaItems()
             }
+            // stop() は非同期。通知更新中にサービスを停止すると Media3 が再起動してしまう。
+            compose.waitUntil(10_000) {
+                compose.runOnUiThread { player.sessionActivity == null } &&
+                    notifications.activeNotifications.none { it.id == 1 }
+            }
+            context.stopService(Intent(context, PlaybackService::class.java))
+        } finally {
+            if (::connection.isInitialized) compose.runOnUiThread { connection.close() }
+            wav.delete()
         }
-        context.stopService(Intent(context, PlaybackService::class.java))
-        wav.delete()
     }
 
     @Test
@@ -103,7 +119,7 @@ class PlayerScreenStateTest {
                 PlayerScreen(
                     player = player,
                     uiState = PlayerUiState(
-                        queueItems = listOf(PlayerQueueItem(1, track), PlayerQueueItem(2, track)),
+                        queueItems = listOf(PlayerQueueItem(1, items[0]), PlayerQueueItem(2, items[1])),
                         currentTrackLoop = saved.value,
                     ),
                     queueTitle = "テスト",
@@ -156,9 +172,49 @@ class PlayerScreenStateTest {
         connection = connect()
         assertEquals(expected, connection.state.value.activeLoop)
         compose.runOnUiThread {
-            controller.preparePlaybackQueue(queue, listOf(track, track), track.id, 0)
+            controller.preparePlaybackQueue(queue, items, 0)
         }
         assertRepeats()
+    }
+
+    @Test
+    fun 同じ曲の別行を並べ替えて再生画面に戻っても位置と一時停止とループを維持する() {
+        startLoop(range)
+        compose.runOnUiThread {
+            controller.moveMediaItem(0, 1)
+            controller.seekTo(400L)
+        }
+        compose.waitUntil(5_000) { connection.state.value.index == 1 }
+        compose.setContent {
+            CompositionLocalProvider(LocalPlaybackConnection provides connection) {
+                PlayerRoute(queue, track.id, startIndexHint = 0, onBack = {}, openCurrent = true)
+            }
+        }
+        compose.onNodeWithContentDescription("A-Bループ停止").assertExists()
+        compose.runOnIdle {
+            val live = controller.currentPlaybackQueue()!!
+            assertEquals(listOf(2L, 1L), live.items.map { it.queueItemId })
+            assertEquals(1, controller.currentMediaItemIndex)
+            assertEquals(400L, controller.currentPosition)
+            assertTrue(!controller.playWhenReady)
+            assertEquals(expected, connection.state.value.activeLoop)
+        }
+    }
+
+    @Test
+    fun 通知を一つだけ表示しセッションから再生画面を開ける() {
+        startLoop(range)
+        compose.runOnUiThread { controller.play() }
+        compose.waitUntil(10_000) {
+            connection.state.value.isPlaying &&
+                notifications.activeNotifications.any { it.id == 1 && it.notification.contentIntent != null }
+        }
+        val notification = notifications.activeNotifications.single { it.notification.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) }
+        assertEquals(1, notification.id)
+        assertEquals("asmrplayer_playback", notification.notification.channelId)
+        assertEquals(compose.runOnUiThread { controller.sessionActivity }, notification.notification.contentIntent)
+        notification.notification.deleteIntent.send()
+        compose.waitUntil(5_000) { !connection.state.value.isPlaying }
     }
 
     @Test

@@ -106,8 +106,9 @@ fun PlayerScreen(
         }
     }
 
-    val currentTrack = uiState.queueItems.getOrNull(playback.currentIndex)?.track
-    val currentTrackId = currentTrack?.id
+    val currentItem = uiState.queueItems.getOrNull(playback.currentIndex)?.mediaItem
+    val currentTrack = currentItem?.mediaMetadata
+    val currentTrackId = currentItem?.mediaId?.toLongOrNull()
     var artworkPickerTarget by remember { mutableStateOf<ArtworkPickerTarget?>(null) }
     var artworkMenuExpanded by remember { mutableStateOf(false) }
     val artworkPicker = rememberLauncherForActivityResult(
@@ -349,8 +350,8 @@ fun PlayerScreen(
             ) {
                 val customArtworkUri = uiState.currentTrackArtworkUri ?: uiState.queueArtworkUri
                 AlbumArt(
-                    albumArtUri = customArtworkUri ?: currentTrack?.albumArtUri,
-                    contentDescription = currentTrack?.albumTitle ?: queueTitle,
+                    albumArtUri = customArtworkUri ?: currentTrack?.artworkUri,
+                    contentDescription = currentTrack?.albumTitle?.toString() ?: queueTitle,
                     modifier = Modifier.fillMaxWidth(),
                 )
 
@@ -360,14 +361,14 @@ fun PlayerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     SingleLineMarqueeText(
-                        text = currentTrack?.title?.let(::playerTrackTitle) ?: stringResource(id = R.string.player_no_track),
+                        text = currentTrack?.title?.toString()?.let(::playerTrackTitle) ?: stringResource(id = R.string.player_no_track),
                         modifier = Modifier.fillMaxWidth(),
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground,
                         textAlign = TextAlign.Center,
                     )
                     SingleLineMarqueeText(
-                        text = currentTrack?.artist ?: queueTitle,
+                        text = currentTrack?.artist?.toString() ?: queueTitle,
                         modifier = Modifier.fillMaxWidth(),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

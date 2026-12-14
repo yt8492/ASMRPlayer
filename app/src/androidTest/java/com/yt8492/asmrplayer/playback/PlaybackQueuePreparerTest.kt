@@ -28,7 +28,7 @@ class PlaybackQueuePreparerTest {
         player.setMediaItems(tracks.map { it.toMediaItem(queue) })
         player.seekTo(0, 500)
         player.pause()
-        player.preparePlaybackQueue(queue, tracks, 10, 0)
+        player.preparePlaybackQueue(queue, tracks.map { it.toMediaItem(queue) }, 0)
         assertEquals(500L, player.currentPosition)
         assertFalse(player.playWhenReady)
     }
@@ -41,14 +41,30 @@ class PlaybackQueuePreparerTest {
             override fun prepare() = Unit
             override fun setPlayWhenReady(playWhenReady: Boolean) = Unit
         }
-        wrapper.preparePlaybackQueue(new, tracks, 10, 0)
+        wrapper.preparePlaybackQueue(new, tracks.map { it.toMediaItem(new) }, 0)
         assertEquals(new, player.currentMediaItem!!.mediaMetadata.extras!!.toPlaybackQueue())
     }
     @Test fun duplicateTrackSelectionUsesRequestedIndex() = instrumentation.runOnMainSync {
         val queue = PlaybackQueue.Playlist(7, "作品")
-        player.setMediaItems(listOf(tracks.single().toMediaItem(queue), tracks.single().toMediaItem(queue)))
+        val items = listOf(tracks.single().toMediaItem(queue, 11), tracks.single().toMediaItem(queue, 12))
+        player.setMediaItems(items)
         val wrapper = object : ForwardingPlayer(player) { override fun play() = Unit }
-        wrapper.preparePlaybackQueue(queue, listOf(tracks.single(), tracks.single()), 10, 1)
+        wrapper.preparePlaybackQueue(queue, items, 1)
         assertEquals(1, player.currentMediaItemIndex)
+    }
+
+    @Test fun reopeningUsesLiveOrderAndKeepsPausedPosition() = instrumentation.runOnMainSync {
+        val queue = PlaybackQueue.Folder("saf:folder/", "作品")
+        assertNull(player.currentPlaybackQueue())
+        val items = (1L..3L).map { tracks.single().copy(id = it).toMediaItem(queue) }
+        player.setMediaItems(items, 1, 42_000L)
+        player.pause()
+        player.moveMediaItem(2, 1)
+        val current = player.currentPlaybackQueue()!!
+        assertEquals(queue, current.queue)
+        assertEquals(listOf("1", "3", "2"), current.items.map { it.mediaId })
+        assertEquals(2, player.currentMediaItemIndex)
+        assertEquals(42_000L, player.currentPosition)
+        assertFalse(player.playWhenReady)
     }
 }

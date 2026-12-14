@@ -146,7 +146,7 @@ internal fun PlaybackQueueListItem(
     var draggingOffset by remember { mutableFloatStateOf(0f) }
     val latestLastIndex by rememberUpdatedState(lastIndex)
     val itemHeightPx = with(LocalDensity.current) { 72.dp.toPx() }
-    val track = queueItem.track
+    val track = queueItem.mediaItem.mediaMetadata
 
     ListItem(
         modifier = modifier
@@ -209,12 +209,12 @@ internal fun PlaybackQueueListItem(
         },
         headlineContent = {
             SingleLineMarqueeText(
-                text = playerTrackTitle(track.title),
+                text = playerTrackTitle(track.title?.toString().orEmpty()),
             )
         },
         supportingContent = {
             SingleLineMarqueeText(
-                text = track.artist,
+                text = track.artist?.toString().orEmpty(),
             )
         },
         trailingContent = {
@@ -222,7 +222,7 @@ internal fun PlaybackQueueListItem(
                 text = if (isCurrent) {
                     stringResource(id = R.string.player_queue_current)
                 } else {
-                    formatDuration(track.durationMs)
+                    formatDuration(track.durationMs ?: 0L)
                 },
                 style = MaterialTheme.typography.labelMedium,
             )

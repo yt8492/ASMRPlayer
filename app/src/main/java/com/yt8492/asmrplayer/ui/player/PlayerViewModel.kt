@@ -1,6 +1,7 @@
 package com.yt8492.asmrplayer.ui.player
 
 import android.net.Uri
+import androidx.media3.common.MediaItem
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yt8492.asmrplayer.core.coroutines.runSuspendCatching
@@ -15,6 +16,8 @@ import com.yt8492.asmrplayer.playback.model.artworkTarget
 import com.yt8492.asmrplayer.playback.model.logType
 import com.yt8492.asmrplayer.playback.model.resolvePlaybackStartIndex
 import com.yt8492.asmrplayer.playback.model.resolvePlaylistPlaybackStartIndex
+import com.yt8492.asmrplayer.playback.queueItemId
+import com.yt8492.asmrplayer.playback.toMediaItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +38,7 @@ class PlayerViewModel(
     private val playlistRepository: PlaylistRepository,
     private val trackLoopRepository: TrackLoopRepository,
     private val artworkRepository: ArtworkRepository,
+    currentQueue: List<MediaItem>? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
@@ -44,7 +48,22 @@ class PlayerViewModel(
     private var currentTrackId: Long? = null
 
     init {
-        loadTracks()
+        if (currentQueue == null) {
+            loadTracks()
+        } else {
+            _uiState.update { state ->
+                state.copy(
+                    queueItems = currentQueue.mapIndexed { index, item ->
+                        // 旧形式のプレイリストには行IDがないため、同じ曲でも重複しないキーを割り当てる。
+                        val rowId = when (queue) {
+                            is PlaybackQueue.Folder -> item.mediaId.toLongOrNull()
+                            is PlaybackQueue.Playlist -> item.queueItemId
+                        }
+                        PlayerQueueItem(rowId ?: -(index + 1L), item)
+                    },
+                )
+            }
+        }
         observeQueueArtwork()
     }
 
@@ -57,7 +76,7 @@ class PlayerViewModel(
                         val tracks = trackRepository.getTracksInDirectory(currentQueue.directoryPath)
                         LoadedTracks(
                             queueItems = tracks.map { track ->
-                                PlayerQueueItem(queueItemId = track.id, track = track)
+                                PlayerQueueItem(track.id, track.toMediaItem(queue))
                             },
                             startIndex = resolvePlaybackStartIndex(
                                 tracks = tracks,
@@ -69,13 +88,13 @@ class PlayerViewModel(
 
                     is PlaybackQueue.Playlist -> {
                         val playlistTracks = playlistRepository.getPlaylistTracks(currentQueue.playlistId)
-                        val queueItems = resolvePlaylistTracks(playlistTracks).map {
-                            PlayerQueueItem(queueItemId = it.playlistTrackId, track = it.track)
-                        }
+                        val rows = resolvePlaylistTracks(playlistTracks)
                         LoadedTracks(
-                            queueItems = queueItems,
+                            queueItems = rows.map { row ->
+                                PlayerQueueItem(row.playlistTrackId, row.track.toMediaItem(queue, row.playlistTrackId))
+                            },
                             startIndex = resolvePlaylistPlaybackStartIndex(
-                                tracks = queueItems.map { it.track },
+                                tracks = rows.map { it.track },
                                 playlistTracks = playlistTracks,
                                 startTrackId = startTrackId,
                                 startPlaylistTrackId = startPlaylistTrackId,

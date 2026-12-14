@@ -41,4 +41,15 @@ class PlaybackRequestCodecTest {
         assertTrue(request.toPlayerRoute().contains("playlistTrackId=99&startIndex=3"))
         assertTrue(request.toPlayerRoute().contains("name=A%3FB%23C"))
     }
+
+    @Test fun 並べ替えた重複曲は通知にも行IDと現在位置を渡す() {
+        val queue = PlaybackQueue.Playlist(7, "作品")
+        val track = Track(42, "同じ曲", "", durationMs = 2000, fileSizeBytes = null, trackNumber = 1, uri = Uri.parse("content://test/42"))
+        val request = track.toMediaItem(queue, playlistTrackId = 99).toPlaybackRequest(3)!!
+        val restored = Intent().putPlaybackRequest(request).toPlaybackRequest()!!
+        assertEquals(42L, restored.trackId)
+        assertEquals(99L, restored.playlistTrackId)
+        assertEquals(3, restored.startIndex)
+        assertNull(Intent().putPlaybackRequest(PlaybackRequest(queue, 42, 3)).toPlaybackRequest()!!.playlistTrackId)
+    }
 }

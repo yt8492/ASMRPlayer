@@ -68,7 +68,7 @@ fun AppNavHost(
     PlaybackConnectionProvider {
         LaunchedEffect(playbackDestination?.requestId) {
             val destination = playbackDestination ?: return@LaunchedEffect
-            navController.navigateToPlaybackRequest(destination)
+            navController.openCurrentPlayer(destination)
         }
 
         val backStackEntry by navController.currentBackStackEntryAsState()
@@ -80,7 +80,7 @@ fun AppNavHost(
             Column {
                 if (shouldShowMiniPlaybackController) {
                     MiniPlaybackController(
-                        onOpenPlayer = navController::navigateToPlaybackRequest,
+                        onOpenPlayer = navController::openCurrentPlayer,
                     )
                 }
                 MainNavigationBar(
@@ -180,13 +180,14 @@ fun AppNavHost(
                 )
             }
             composable(
-                route = "player/playlist/{playlistId}/{trackId}?name={name}&playlistTrackId={playlistTrackId}&startIndex={startIndex}",
+                route = "player/playlist/{playlistId}/{trackId}?name={name}&playlistTrackId={playlistTrackId}&startIndex={startIndex}&openCurrent={openCurrent}",
                 arguments = listOf(
                     navArgument("playlistId") { type = NavType.LongType },
                     navArgument("trackId") { type = NavType.LongType },
                     navArgument("name") { type = NavType.StringType; defaultValue = "" },
                     navArgument("playlistTrackId") { type = NavType.LongType; defaultValue = -1L },
                     navArgument("startIndex") { type = NavType.IntType; defaultValue = -1 },
+                    navArgument("openCurrent") { type = NavType.BoolType; defaultValue = false },
                 ),
             ) { backStackEntry ->
                 val playlistId = backStackEntry.arguments?.getLong("playlistId") ?: return@composable
@@ -206,16 +207,18 @@ fun AppNavHost(
                     startTrackId = trackId,
                     startPlaylistTrackId = playlistTrackId,
                     startIndexHint = startIndex,
+                    openCurrent = backStackEntry.arguments?.getBoolean("openCurrent") == true,
                     onBack = { navController.popBackStack() },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
             composable(
-                route = "player/folder/{trackId}?path={path}&title={title}",
+                route = "player/folder/{trackId}?path={path}&title={title}&openCurrent={openCurrent}",
                 arguments = listOf(
                     navArgument("trackId") { type = NavType.LongType },
                     navArgument("path") { type = NavType.StringType; defaultValue = "" },
                     navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("openCurrent") { type = NavType.BoolType; defaultValue = false },
                 ),
             ) { backStackEntry ->
                 val trackId = backStackEntry.arguments?.getLong("trackId") ?: return@composable
@@ -227,6 +230,7 @@ fun AppNavHost(
                         directoryTitle = directoryTitle,
                     ),
                     startTrackId = trackId,
+                    openCurrent = backStackEntry.arguments?.getBoolean("openCurrent") == true,
                     onBack = { navController.popBackStack() },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -237,6 +241,13 @@ fun AppNavHost(
 
 private fun NavHostController.navigateToPlaybackRequest(destination: PlaybackRequest) {
     navigate(destination.toPlayerRoute()) { launchSingleTop = true }
+}
+
+private fun NavHostController.openCurrentPlayer(destination: PlaybackRequest) {
+    if (currentDestination?.route?.startsWith("player/") == true) {
+        return
+    }
+    navigate(destination.toPlayerRoute() + "&openCurrent=true") { launchSingleTop = true }
 }
 
 @Composable
