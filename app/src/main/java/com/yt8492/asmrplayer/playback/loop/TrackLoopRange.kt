@@ -42,13 +42,17 @@ sealed interface ABLoopButtonAction {
 
 object ABLoopButtonStateMachine {
     fun onClick(state: ABLoopButtonState, positionMs: Long, durationMs: Long): ABLoopButtonAction {
-        if (state.isLooping) return ABLoopButtonAction.StopLoop
+        if (state.isLooping) {
+            return ABLoopButtonAction.StopLoop
+        }
+        if (durationMs <= 0L) {
+            return ABLoopButtonAction.None
+        }
 
         val savedRange = TrackLoopRangeFactory.create(state.startMs, state.endMs, durationMs)
         if (savedRange != null) return ABLoopButtonAction.StartLoop(savedRange)
 
-        val safeDuration = durationMs.coerceAtLeast(0L)
-        val clampedPositionMs = positionMs.coerceIn(0L, safeDuration)
+        val clampedPositionMs = positionMs.coerceIn(0L, durationMs)
         val startMs = state.startMs ?: return ABLoopButtonAction.SetStart(clampedPositionMs)
         val newRange = TrackLoopRangeFactory.create(startMs, clampedPositionMs, durationMs)
             ?: return ABLoopButtonAction.None

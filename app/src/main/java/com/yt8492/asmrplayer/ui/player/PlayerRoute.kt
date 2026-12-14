@@ -20,6 +20,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yt8492.asmrplayer.R
 import com.yt8492.asmrplayer.di.appContainer
 import com.yt8492.asmrplayer.di.playerFactory
+import com.yt8492.asmrplayer.playback.loop.setABLoop
 import com.yt8492.asmrplayer.playback.model.PlaybackQueue
 import com.yt8492.asmrplayer.playback.model.title
 import com.yt8492.asmrplayer.playback.preparePlaybackQueue
@@ -82,7 +83,9 @@ fun PlayerRoute(
         }
     } else {
         PlayerScreen(
-            player = controller!!,
+            player = controller,
+            activeLoop = connection.activeLoop,
+            onSetLoop = { trackId, range -> controller.setABLoop(trackId, range) },
             uiState = uiState,
             queueTitle = queue.title,
             queueArtworkLabel = queue.artworkLabel(),

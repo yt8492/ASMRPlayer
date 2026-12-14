@@ -11,23 +11,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.media3.common.Player
 import com.yt8492.asmrplayer.data.model.TrackLoop
-import com.yt8492.asmrplayer.playback.loop.TrackLoopRangeFactory
+import com.yt8492.asmrplayer.playback.loop.ABLoopButtonAction
 import com.yt8492.asmrplayer.playback.loop.ABLoopButtonState
 import com.yt8492.asmrplayer.playback.loop.ABLoopButtonStateMachine
-import com.yt8492.asmrplayer.playback.loop.ABLoopButtonAction
+import com.yt8492.asmrplayer.playback.loop.TrackLoopRange
 import kotlinx.coroutines.delay
 
-/** 再生画面に閉じた状態。画面を離れるとABリピートの監視も終了する。 */
+/** 再生位置の定期更新は表示専用。ループの監視はPlaybackServiceが行う。 */
 internal class PlayerScreenState(player: Player) {
     var isPlaying by mutableStateOf(player.isPlaying)
     var currentIndex by mutableIntStateOf(player.currentMediaItemIndex)
     var positionMs by mutableLongStateOf(0)
     var durationMs by mutableLongStateOf(0)
     var repeatMode by mutableIntStateOf(player.repeatMode)
-    var loopTrackId by mutableStateOf<Long?>(null)
-    var loopStartMs by mutableStateOf<Long?>(null)
-    var loopEndMs by mutableStateOf<Long?>(null)
-    var isLooping by mutableStateOf(false)
 
     fun update(player: Player) {
         isPlaying = player.isPlaying
@@ -37,70 +33,54 @@ internal class PlayerScreenState(player: Player) {
     }
 
     fun tick(player: Player) {
-        val position = player.currentPosition.coerceAtLeast(0)
+        positionMs = player.currentPosition.coerceAtLeast(0)
         durationMs = player.duration.coerceAtLeast(0)
-        val range = TrackLoopRangeFactory.create(loopStartMs, loopEndMs, durationMs)
-        if (isLooping && range != null && position >= range.endMs) {
-            player.seekTo(range.startMs)
-            positionMs = range.startMs
+    }
+}
+
+/** 選択中の区間だけを画面に保持し、実行中かどうかは常にセッションから取得する。 */
+internal class TrackLoopSelection(private val trackId: Long?, saved: TrackLoop?) {
+    private var selection by mutableStateOf(
+        saved?.takeIf { it.trackId == trackId }?.let { ABLoopButtonState(it.startMs, it.endMs, false) }
+            ?: ABLoopButtonState(null, null, false),
+    )
+
+    fun buttonState(active: TrackLoop?): ABLoopButtonState {
+        return if (active != null && active.trackId == trackId) {
+            ABLoopButtonState(active.startMs, active.endMs, true)
         } else {
-            positionMs = position
+            selection
         }
     }
 
-    fun onLoopClick(trackId: Long?, player: Player, save: (Long, Long, Long) -> Unit) {
-        val button = ABLoopButtonState(loopStartMs, loopEndMs, isLooping)
+    fun onClick(
+        button: ABLoopButtonState,
+        positionMs: Long,
+        durationMs: Long,
+        setLoop: (Long, TrackLoopRange?) -> Unit,
+        save: (Long, Long, Long) -> Unit,
+    ) {
+        val id = trackId ?: return
         when (val action = ABLoopButtonStateMachine.onClick(button, positionMs, durationMs)) {
             is ABLoopButtonAction.SetStart -> {
-                loopTrackId = trackId
-                loopStartMs = action.startMs
-                loopEndMs = null
-                isLooping = false
+                selection = ABLoopButtonState(action.startMs, null, false)
             }
             is ABLoopButtonAction.SetEndAndStartLoop -> {
-                val id = trackId ?: return
-                loopTrackId = id
-                loopStartMs = action.range.startMs
-                loopEndMs = action.range.endMs
+                selection = ABLoopButtonState(action.range.startMs, action.range.endMs, false)
                 save(id, action.range.startMs, action.range.endMs)
-                player.seekTo(action.range.startMs)
-                positionMs = action.range.startMs
-                isLooping = true
+                setLoop(id, action.range)
             }
-            is ABLoopButtonAction.StartLoop -> {
-                player.seekTo(action.range.startMs)
-                positionMs = action.range.startMs
-                isLooping = true
-            }
-            ABLoopButtonAction.StopLoop -> isLooping = false
+            is ABLoopButtonAction.StartLoop -> setLoop(id, action.range)
+            ABLoopButtonAction.StopLoop -> setLoop(id, null)
             ABLoopButtonAction.Clear, ABLoopButtonAction.None -> Unit
         }
     }
 
-    fun clearLoop(trackId: Long?, delete: (Long) -> Unit) {
-        trackId?.let(delete)
-        loopStartMs = null
-        loopEndMs = null
-        isLooping = false
-    }
-
-    fun changeTrack(trackId: Long?) {
-        loopTrackId = trackId
-        loopStartMs = null
-        loopEndMs = null
-        isLooping = false
-    }
-
-    fun restoreLoop(trackId: Long?, saved: TrackLoop?) {
-        if (saved != null && saved.trackId == trackId) {
-            loopTrackId = saved.trackId
-            loopStartMs = saved.startMs
-            loopEndMs = saved.endMs
-        } else if (saved == null && loopTrackId == trackId) {
-            loopStartMs = null
-            loopEndMs = null
-        }
-        isLooping = false
+    fun clear(setLoop: (Long, TrackLoopRange?) -> Unit, delete: (Long) -> Unit) {
+        val id = trackId ?: return
+        setLoop(id, null)
+        delete(id)
+        selection = ABLoopButtonState(null, null, false)
     }
 }
 
@@ -109,7 +89,12 @@ internal fun rememberPlayerScreenState(player: Player): PlayerScreenState {
     val state = remember(player) { PlayerScreenState(player) }
     DisposableEffect(player, state) {
         val listener = object : Player.Listener {
-            override fun onEvents(player: Player, events: Player.Events) = state.update(player)
+            override fun onEvents(player: Player, events: Player.Events) {
+                state.update(player)
+                if (events.contains(Player.EVENT_POSITION_DISCONTINUITY)) {
+                    state.tick(player)
+                }
+            }
         }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
@@ -121,10 +106,4 @@ internal fun rememberPlayerScreenState(player: Player): PlayerScreenState {
         }
     }
     return state
-}
-
-@Composable
-internal fun BindTrackLoop(state: PlayerScreenState, trackId: Long?, saved: TrackLoop?) {
-    LaunchedEffect(trackId) { state.changeTrack(trackId) }
-    LaunchedEffect(trackId, saved) { state.restoreLoop(trackId, saved) }
 }

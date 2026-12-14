@@ -16,6 +16,7 @@ import androidx.media3.session.MediaSessionService
 import androidx.media3.ui.PlayerNotificationManager
 import com.yt8492.asmrplayer.MainActivity
 import com.yt8492.asmrplayer.R
+import com.yt8492.asmrplayer.playback.loop.ABLoopSession
 import com.yt8492.asmrplayer.playback.putPlaybackRequest
 import com.yt8492.asmrplayer.playback.toPlaybackRequest
 import timber.log.Timber
@@ -23,6 +24,7 @@ import timber.log.Timber
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
+    private var abLoopSession: ABLoopSession? = null
     private var mediaSession: MediaSession? = null
     private var notificationManager: PlayerNotificationManager? = null
 
@@ -40,7 +42,9 @@ class PlaybackService : MediaSessionService() {
             setHandleAudioBecomingNoisy(true)
         }
         player = exoPlayer
-        mediaSession = MediaSession.Builder(this, exoPlayer).build()
+        val loops = ABLoopSession(exoPlayer, packageName)
+        abLoopSession = loops
+        mediaSession = MediaSession.Builder(this, exoPlayer).setCallback(loops).build()
         createNotificationChannel()
         notificationManager = PlayerNotificationManager.Builder(
             this,
@@ -115,6 +119,8 @@ class PlaybackService : MediaSessionService() {
         Timber.i("PlaybackService destroyed")
         notificationManager?.setPlayer(null)
         notificationManager = null
+        abLoopSession?.close()
+        abLoopSession = null
         mediaSession?.release()
         mediaSession = null
         player?.release()

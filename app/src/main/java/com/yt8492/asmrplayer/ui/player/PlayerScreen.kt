@@ -59,8 +59,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import com.yt8492.asmrplayer.R
-import com.yt8492.asmrplayer.playback.loop.ABLoopButtonState
-import com.yt8492.asmrplayer.playback.loop.TrackLoopRangeFactory
+import com.yt8492.asmrplayer.data.model.TrackLoop
+import com.yt8492.asmrplayer.playback.loop.TrackLoopRange
 import com.yt8492.asmrplayer.ui.common.SingleLineMarqueeText
 import com.yt8492.asmrplayer.ui.common.playerTrackTitle
 import kotlinx.coroutines.delay
@@ -73,8 +73,10 @@ fun PlayerScreen(
     uiState: PlayerUiState,
     queueTitle: String,
     queueArtworkLabel: String?,
+    activeLoop: TrackLoop?,
     onBack: () -> Unit,
     onCurrentTrackChanged: (Long?) -> Unit,
+    onSetLoop: (trackId: Long, range: TrackLoopRange?) -> Unit,
     onSaveTrackLoop: (trackId: Long, startMs: Long, endMs: Long) -> Unit,
     onDeleteTrackLoop: (trackId: Long) -> Unit,
     onSaveTrackArtwork: (trackId: Long, imageUri: Uri) -> Unit,
@@ -120,7 +122,10 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(currentTrackId) { onCurrentTrackChanged(currentTrackId) }
-    BindTrackLoop(playback, currentTrackId, uiState.currentTrackLoop)
+    val selection = remember(currentTrackId, uiState.currentTrackLoop) {
+        TrackLoopSelection(currentTrackId, uiState.currentTrackLoop)
+    }
+    val loopButton = selection.buttonState(activeLoop)
 
     BottomSheetScaffold(
         modifier = modifier,
@@ -325,14 +330,6 @@ fun PlayerScreen(
                             seekFeedbackEventId += 1
                             player.seekRelative(seekOffsetMs)
                             playback.positionMs = player.currentPosition.coerceAtLeast(0L)
-                            val activeRange = TrackLoopRangeFactory.create(playback.loopStartMs, playback.loopEndMs, playback.durationMs)
-                            if (
-                                playback.isLooping &&
-                                activeRange != null &&
-                                TrackLoopRangeFactory.shouldStopLoopAfterUserSeek(activeRange, playback.positionMs)
-                            ) {
-                                playback.isLooping = false
-                            }
                         },
                     )
                 },
@@ -379,10 +376,10 @@ fun PlayerScreen(
                 }
 
                 TrackLoopStatusText(
-                    startMs = playback.loopStartMs,
-                    endMs = playback.loopEndMs,
+                    startMs = loopButton.startMs,
+                    endMs = loopButton.endMs,
                     durationMs = playback.durationMs,
-                    isLooping = playback.isLooping,
+                    isLooping = loopButton.isLooping,
                 )
 
                 Row(
@@ -402,14 +399,18 @@ fun PlayerScreen(
                         )
                     }
                     ABLoopButton(
-                        state = ABLoopButtonState(
-                            startMs = playback.loopStartMs,
-                            endMs = playback.loopEndMs,
-                            isLooping = playback.isLooping,
-                        ),
+                        state = loopButton,
                         enabled = currentTrackId != null,
-                        onClick = { playback.onLoopClick(currentTrackId, player, onSaveTrackLoop) },
-                        onLongClick = { playback.clearLoop(currentTrackId, onDeleteTrackLoop) },
+                        onClick = {
+                            selection.onClick(
+                                button = loopButton,
+                                positionMs = player.currentPosition,
+                                durationMs = player.duration,
+                                setLoop = onSetLoop,
+                                save = onSaveTrackLoop,
+                            )
+                        },
+                        onLongClick = { selection.clear(onSetLoop, onDeleteTrackLoop) },
                     )
                     IconButton(
                         onClick = {
@@ -462,22 +463,12 @@ fun PlayerScreen(
             FixedSeekPanel(
                 positionMs = playback.positionMs,
                 durationMs = playback.durationMs,
-                loopStartMs = playback.loopStartMs,
-                loopEndMs = playback.loopEndMs,
+                loopStartMs = loopButton.startMs,
+                loopEndMs = loopButton.endMs,
                 onValueChange = { newValue ->
                     playback.positionMs = newValue.toLong().coerceIn(0, playback.durationMs)
                 },
-                onValueChangeFinished = {
-                    player.seekTo(playback.positionMs)
-                    val activeRange = TrackLoopRangeFactory.create(playback.loopStartMs, playback.loopEndMs, playback.durationMs)
-                    if (
-                        playback.isLooping &&
-                        activeRange != null &&
-                        TrackLoopRangeFactory.shouldStopLoopAfterUserSeek(activeRange, playback.positionMs)
-                    ) {
-                        playback.isLooping = false
-                    }
-                },
+                onValueChangeFinished = { player.seekTo(playback.positionMs) },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
 
