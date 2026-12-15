@@ -19,14 +19,12 @@ import kotlinx.coroutines.delay
 
 /** 再生位置の定期更新は表示専用。ループの監視はPlaybackServiceが行う。 */
 internal class PlayerScreenState(player: Player) {
-    var isPlaying by mutableStateOf(player.isPlaying)
     var currentIndex by mutableIntStateOf(player.currentMediaItemIndex)
     var positionMs by mutableLongStateOf(0)
     var durationMs by mutableLongStateOf(0)
     var repeatMode by mutableIntStateOf(player.repeatMode)
 
     fun update(player: Player) {
-        isPlaying = player.isPlaying
         currentIndex = player.currentMediaItemIndex
         durationMs = player.duration.coerceAtLeast(0)
         repeatMode = player.repeatMode

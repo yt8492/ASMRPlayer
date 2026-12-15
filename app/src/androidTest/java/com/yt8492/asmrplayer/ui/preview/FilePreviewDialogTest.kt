@@ -5,6 +5,10 @@ import android.net.Uri
 import android.text.format.Formatter
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -30,6 +34,25 @@ class FilePreviewDialogTest {
     }
     @After fun cleanUp() { file.delete() }
 
+    @Test fun 長いtxtを最後までめくって先頭に戻れる() {
+        file.writeText("あ".repeat(TEXT_PAGE_CHARS) + "末尾")
+        val preview = PreviewFile(Uri.fromFile(file).toString(), file.name, DocumentKind.TEXT)
+        rule.setContent { MaterialTheme { FilePreviewDialog(preview) {} } }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("1ページ目").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("前へ").assertIsNotEnabled()
+        rule.onNodeWithText("次へ").assertIsEnabled().performClick()
+        rule.onNodeWithText("2ページ目").assertIsDisplayed()
+        rule.waitUntil(10_000) { rule.onAllNodes(hasText("前へ") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("次へ").assertIsNotEnabled()
+        rule.onNodeWithText("前へ").performClick()
+        rule.onNodeWithText("1ページ目").assertIsDisplayed()
+        rule.waitUntil(10_000) { rule.onAllNodes(hasText("次へ") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("前へ").assertIsNotEnabled()
+        rule.onNodeWithText("次へ").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodes(hasText("前へ") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("2ページ目").assertIsDisplayed()
+    }
+
     @Test fun 文書だけの一覧から開き状態復元と文字コード切替と連続開閉ができる() {
         val restoration = StateRestorationTester(rule)
         restoration.setContent {
@@ -53,6 +76,7 @@ class FilePreviewDialogTest {
         rule.onNodeWithText("ファイルサイズ").assertIsDisplayed()
         rule.onNodeWithText(Formatter.formatFileSize(context, file.length())).assertIsDisplayed()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("UTF-8（自動判定）").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("次へ").assertDoesNotExist()
         rule.onNodeWithText("読み込み設定：自動").performClick()
         rule.onNodeWithText("UTF-8").performClick()
         restoration.emulateSavedInstanceStateRestore()

@@ -122,14 +122,33 @@ class PreviewCanvasTest {
         assertEquals("このtxtファイルは空です。", error)
     }
 
-    @Test fun 上限を超えるtxtはエラーになる() {
-        show(fixture(".txt").apply { writeBytes(ByteArray(MAX_TEXT_BYTES + 1)) }, DocumentKind.TEXT)
-        assertEquals("txtは5 MiBまでプレビューできます。", error)
+    @Test fun 五MiBを超える長い一行もページごとに表示できる() {
+        val file = fixture(".txt").apply {
+            bufferedWriter().use { writer ->
+                val line = "a".repeat(TEXT_PAGE_CHARS)
+                repeat(640) { writer.write(line) }
+                writer.write("末尾")
+            }
+        }
+        show(file, DocumentKind.TEXT)
+        assertNull(error)
+        rule.runOnIdle {
+            assertTrue(view.transform.contentHeight > view.height)
+            view.showTextPage(640)
+        }
+        rule.waitUntil(20_000) { loaded }
+        assertNull(error)
+        rule.runOnIdle { assertTrue(view.transform.contentHeight < view.height) }
     }
 
     @Test fun ShiftJISの日本語txtを実機で表示できる() {
         show(fixture(".txt").apply { writeBytes("日本語の説明".toByteArray(charset("windows-31j"))) }, DocumentKind.TEXT)
         assertNull(error)
+    }
+
+    @Test fun どちらの文字コードでも読めないtxtは手動での切替を案内する() {
+        show(fixture(".txt").apply { writeBytes(byteArrayOf(0x81.toByte())) }, DocumentKind.TEXT)
+        assertEquals("この文字コードでは読み込めません。文字コードを切り替えてください。", error)
     }
 
     @Test fun 開けないファイルでも終了できる() {

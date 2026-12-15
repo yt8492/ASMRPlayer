@@ -11,11 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,12 +23,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
-import com.yt8492.asmrplayer.R
 import com.yt8492.asmrplayer.di.appContainer
 import com.yt8492.asmrplayer.playback.model.PlaybackRequest
 import com.yt8492.asmrplayer.playback.model.artworkTarget
@@ -90,25 +84,7 @@ fun MiniPlaybackController(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            IconButton(
-                onClick = {
-                    if (connection.isPlaying) {
-                        controller.pause()
-                    } else {
-                        controller.play()
-                    }
-                },
-            ) {
-                Icon(
-                    imageVector = if (connection.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (connection.isPlaying) {
-                        stringResource(id = R.string.player_pause)
-                    } else {
-                        stringResource(id = R.string.player_play)
-                    },
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+            PlayPauseButton(controller)
         }
         HorizontalDivider()
     }

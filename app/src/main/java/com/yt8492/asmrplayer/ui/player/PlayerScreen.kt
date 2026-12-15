@@ -25,8 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.BottomSheetScaffold
@@ -61,6 +59,7 @@ import androidx.media3.common.Player
 import com.yt8492.asmrplayer.R
 import com.yt8492.asmrplayer.data.model.TrackLoop
 import com.yt8492.asmrplayer.playback.loop.TrackLoopRange
+import com.yt8492.asmrplayer.ui.common.PlayPauseButton
 import com.yt8492.asmrplayer.ui.common.SingleLineMarqueeText
 import com.yt8492.asmrplayer.ui.common.playerTrackTitle
 import kotlinx.coroutines.delay
@@ -413,31 +412,14 @@ fun PlayerScreen(
                         },
                         onLongClick = { selection.clear(onSetLoop, onDeleteTrackLoop) },
                     )
-                    IconButton(
-                        onClick = {
-                            if (player.isPlaying) {
-                                player.pause()
-                            } else {
-                                player.play()
-                            }
-                        },
+                    PlayPauseButton(
+                        player = player,
                         modifier = Modifier
                             .size(88.dp)
                             .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                    ) {
-                        Icon(
-                            imageVector = if (playback.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (playback.isPlaying) {
-                                stringResource(id = R.string.player_pause)
-                            } else {
-                                stringResource(id = R.string.player_play)
-                            },
-                            modifier = Modifier
-                                .width(48.dp)
-                                .height(48.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
+                        iconModifier = Modifier.size(48.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
                     RepeatModeButton(
                         repeatMode = playback.repeatMode,
                         onClick = {

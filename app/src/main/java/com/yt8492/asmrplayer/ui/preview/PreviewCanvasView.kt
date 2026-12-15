@@ -27,6 +27,7 @@ internal class PreviewCanvasView(
     private val onStatus: (Boolean, String?) -> Unit,
     private val onScale: (Float) -> Unit,
     private val onTextInfo: (Long, TextEncoding?) -> Unit = { _, _ -> },
+    private val onTextPage: (TextPage) -> Unit = {},
 ) : View(context) {
     internal val transform = PreviewTransform()
     private val executor = Executors.newSingleThreadExecutor()
@@ -34,6 +35,7 @@ internal class PreviewCanvasView(
     @Volatile private var disposed = false
     @Volatile private var revision = 0
     private var scene: PreviewScene? = null
+    private var pageIndex = 0
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val imageBounds = RectF()
     private val textPaper = Paint().apply { color = Color.WHITE }
@@ -85,6 +87,15 @@ internal class PreviewCanvasView(
 
     fun resetZoom() { transform.reset(); changed() }
 
+    fun showTextPage(index: Int) {
+        if (disposed || pageIndex == index || file.kind != DocumentKind.TEXT) return
+        pageIndex = index
+        transform.pan(0f, -transform.y)
+        scene = null
+        invalidate()
+        if (width > 0 && height > 0) load(width)
+    }
+
     // テーマ変更時は再読み込みせず、表示位置と倍率を保ったまま配色だけ更新する。
     fun updateTextColors(backgroundColor: Int, foregroundColor: Int) {
         if (textPaper.color == backgroundColor && textColor == foregroundColor) return
@@ -105,23 +116,29 @@ internal class PreviewCanvasView(
 
     private fun load(viewWidth: Int) {
         val ticket = ++revision
+        val requestedPage = pageIndex
         onStatus(true, null)
         executor.execute {
             try {
                 checkActive(ticket)
-                val loaded = loader.load(file, encoding, viewWidth, { checkActive(ticket) }) { size, detected ->
+                val loaded = loader.load(file, encoding, viewWidth, { checkActive(ticket) }, { size, detected ->
                     post { if (!disposed && revision == ticket) onTextInfo(size, detected) }
-                }
+                }, requestedPage)
                 checkActive(ticket)
                 post {
                     if (!disposed && revision == ticket) {
                         scene = loaded
                         updateGeometry()
+                        if (loaded is PreviewScene.Text) {
+                            pageIndex = loaded.page.index
+                            onTextPage(loaded.page)
+                        }
                         onStatus(false, null)
                     }
                 }
             } catch (error: Exception) {
                 if (file.kind == DocumentKind.PDF) pdf.close()
+                if (file.kind == DocumentKind.TEXT) loader.clear()
                 post { if (!disposed && revision == ticket) onStatus(false, message(error)) }
             }
         }

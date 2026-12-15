@@ -46,6 +46,8 @@ internal fun FilePreviewDialog(file: PreviewFile, onDismiss: () -> Unit) {
     var showInfo by rememberSaveable(file.uri) { mutableStateOf(false) }
     var textSize by remember(file) { mutableStateOf(file.sizeBytes) }
     var detectedEncoding by remember(file, encoding) { mutableStateOf<TextEncoding?>(null) }
+    var pageIndex by rememberSaveable(file.uri, encoding) { mutableIntStateOf(0) }
+    var loadedPage by remember(file, encoding) { mutableStateOf<TextPage?>(null) }
     var loading by remember(file, encoding) { mutableStateOf(true) }
     var error by remember(file, encoding) { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<PreviewCanvasView?>(null) }
@@ -77,7 +79,7 @@ internal fun FilePreviewDialog(file: PreviewFile, onDismiss: () -> Unit) {
             },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                Box(Modifier.fillMaxSize().background(previewBackground), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().weight(1f).background(previewBackground), contentAlignment = Alignment.Center) {
                     key(file, encoding) {
                         AndroidView(
                             modifier = Modifier.fillMaxSize().testTag("preview-canvas"),
@@ -86,16 +88,37 @@ internal fun FilePreviewDialog(file: PreviewFile, onDismiss: () -> Unit) {
                                     onStatus = { busy, message -> loading = busy; error = message },
                                     onScale = { scale = it },
                                     onTextInfo = { size, detected -> textSize = size; detectedEncoding = detected },
+                                    onTextPage = { page -> pageIndex = page.index; loadedPage = page },
                                 ).also { preview = it }
                             },
                             update = { view ->
-                                if (isText) view.updateTextColors(previewBackground.toArgb(), previewForeground.toArgb())
+                                if (isText) {
+                                    view.updateTextColors(previewBackground.toArgb(), previewForeground.toArgb())
+                                    view.showTextPage(pageIndex)
+                                }
                             },
                             onRelease = { it.dispose(); if (preview === it) preview = null },
                         )
                     }
                     if (loading) CircularProgressIndicator()
                     error?.let { Text(it, color = previewForeground, modifier = Modifier.padding(24.dp)) }
+                }
+                // 読み込み中も直前のページの情報で操作欄を残し、本文の高さを変えない。
+                val page = loadedPage
+                if (page != null && (page.index > 0 || page.hasNext)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(onClick = { pageIndex-- }, enabled = !loading && pageIndex > 0) {
+                            Text("前へ")
+                        }
+                        Text("${pageIndex + 1}ページ目")
+                        TextButton(onClick = { pageIndex++ }, enabled = !loading && error == null && page.hasNext) {
+                            Text("次へ")
+                        }
+                    }
                 }
             }
         }
