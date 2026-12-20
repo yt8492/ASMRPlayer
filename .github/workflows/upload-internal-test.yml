@@ -10,6 +10,14 @@ on:
         description: "再実行するバージョン名（選択したrefのVERSION_NAMEと一致必須）"
         required: true
         type: string
+      review_submission:
+        description: "審査への送信方法（automatic は自動送信、manual は Play Console から手動送信）"
+        required: true
+        type: choice
+        default: automatic
+        options:
+          - automatic
+          - manual
 
 permissions:
   contents: read
@@ -104,6 +112,5 @@ jobs:
           releaseFiles: app/build/outputs/bundle/release/app-release.aab
           tracks: internal
           status: completed
-          # 審査への送信はPlay Consoleから手動で行う。
-          changesNotSentForReview: true
+          changesNotSentForReview: ${{ github.event_name == 'workflow_dispatch' && inputs.review_submission == 'manual' }}
           mappingFile: app/build/outputs/mapping/release/mapping.txt
